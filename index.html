@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Sudoku - 3 Mistakes</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+        }
+        body {
+            background: #1a1a2e;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 16px;
+        }
+        .container {
+            background: #16213e;
+            border-radius: 24px;
+            padding: 20px;
+            max-width: 500px;
+            width: 100%;
+        }
+        h1 {
+            color: #ffd966;
+            text-align: center;
+            margin: 0 0 5px 0;
+        }
+        .stats {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 15px;
+            padding: 0 5px;
+        }
+        .timer {
+            color: white;
+            font-size: 24px;
+            font-family: monospace;
+            background: #0f0f1a;
+            padding: 5px 12px;
+            border-radius: 30px;
+        }
+        .mistakes {
+            color: #ff6b6b;
+            font-size: 20px;
+            font-weight: bold;
+            background: #0f0f1a;
+            padding: 5px 12px;
+            border-radius: 30px;
+        }
+        .mistakes span {
+            color: #ffd966;
+        }
+        .difficulty {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        .difficulty button {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 20px;
+            background: #2c3e50;
+            color: white;
+            cursor: pointer;
+        }
+        .difficulty button.active {
+            background: #ffb347;
+            color: #1a1a2e;
+        }
+        .board {
+            display: grid;
+            grid-template-columns: repeat(9, 1fr);
+            background: #0f3460;
+            border: 3px solid #ffb347;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 1 / 1;
+            margin-bottom: 20px;
+        }
+        .cell {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+            font-weight: bold;
+            background: #1a2a3a;
+            color: white;
+            /* Individual borders on all sides */
+            border-top: 1px solid #2c5a7a;
+            border-left: 1px solid #2c5a7a;
+            border-right: 1px solid #2c5a7a;
+            border-bottom: 1px solid #2c5a7a;
+        }
+        .cell.given {
+            color: #ffd966;
+        }
+        .cell.selected {
+            background: #3a7a6e;
+            box-shadow: inset 0 0 0 2px #ffb347;
+        }
+        /* Wrong number - shows RED text */
+        .cell.wrong {
+            color: #ff4444 !important;
+            background: #2a1a1a;
+        }
+        .cell.disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+        
+        /* Thick borders for 3x3 blocks - using border widths */
+        /* Bottom border for rows 2 and 5 (0-indexed) */
+        .cell[data-row="2"] {
+            border-bottom: 3px solid #ffb347 !important;
+        }
+        .cell[data-row="5"] {
+            border-bottom: 3px solid #ffb347 !important;
+        }
+        /* Right border for columns 2 and 5 */
+        .cell[data-col="2"] {
+            border-right: 3px solid #ffb347 !important;
+        }
+        .cell[data-col="5"] {
+            border-right: 3px solid #ffb347 !important;
+        }
+        /* Fix corners to avoid double thick borders */
+        .cell[data-row="2"][data-col="2"],
+        .cell[data-row="2"][data-col="5"],
+        .cell[data-row="5"][data-col="2"],
+        .cell[data-row="5"][data-col="5"] {
+            /* Keep both borders thick, that's fine */
+        }
+        
+        .numpad {
+            display: grid;
+            grid-template-columns: repeat(5, 1fr);
+            gap: 10px;
+            margin-bottom: 15px;
+        }
+        .numpad button {
+            padding: 12px;
+            font-size: 24px;
+            font-weight: bold;
+            border: none;
+            border-radius: 50px;
+            background: #2c3e50;
+            color: #ffd966;
+            cursor: pointer;
+        }
+        .numpad button:active {
+            background: #ffb347;
+            color: #1a1a2e;
+        }
+        .numpad button.disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+        }
+        .actions {
+            display: flex;
+            gap: 10px;
+        }
+        .actions button {
+            flex: 1;
+            padding: 12px;
+            border: none;
+            border-radius: 30px;
+            background: #2c3e50;
+            color: #ffd966;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .message {
+            text-align: center;
+            margin-top: 15px;
+            color: #ffb347;
+            font-size: 14px;
+            font-weight: bold;
+        }
+        .game-over-message {
+            text-align: center;
+            margin-top: 10px;
+            padding: 10px;
+            background: #8b3a3a;
+            border-radius: 30px;
+            color: white;
+            font-weight: bold;
+        }
+        @media (max-width: 480px) {
+            .cell { font-size: 16px; }
+            .numpad button { font-size: 20px; padding: 8px; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>♢ SUDOKU</h1>
+    
+    <div class="stats">
+        <div class="timer" id="timer">00:00</div>
+        <div class="mistakes">❌ <span id="mistakeCount">0</span> / 3</div>
+    </div>
+    
+    <div class="difficulty">
+        <button data-diff="easy">EASY</button>
+        <button data-diff="medium" class="active">MEDIUM</button>
+        <button data-diff="hard">HARD</button>
+    </div>
+    
+    <div class="board" id="board"></div>
+    
+    <div class="numpad" id="numpad"></div>
+    
+    <div class="actions">
+        <button id="newGame">NEW GAME</button>
+        <button id="reset">RESET</button>
+    </div>
+    <div class="message" id="message">Tap a cell, then tap a number</div>
+    <div id="gameOverMsg" class="game-over-message" style="display: none;"></div>
+</div>
+
+<script>
+    // Game state
+    let board = Array(9).fill().map(() => Array(9).fill(0));
+    let solution = Array(9).fill().map(() => Array(9).fill(0));
+    let given = Array(9).fill().map(() => Array(9).fill(false));
+    let wrongMoves = Array(9).fill().map(() => Array(9).fill(false)); // Track which cells have wrong numbers
+    let selectedRow = -1, selectedCol = -1;
+    let difficulty = "medium";
+    let seconds = 0;
+    let timerInterval = null;
+    let mistakeCount = 0;
+    let gameActive = true;
+    let gameWon = false;
+    
+    // DOM elements
+    const boardEl = document.getElementById("board");
+    const timerEl = document.getElementById("timer");
+    const messageEl = document.getElementById("message");
+    const mistakeCountEl = document.getElementById("mistakeCount");
+    const gameOverMsgEl = document.getElementById("gameOverMsg");
+    
+    // Timer functions
+    function updateTimer() {
+        let mins = Math.floor(seconds / 60);
+        let secs = seconds % 60;
+        timerEl.textContent = `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+    
+    function startTimer() {
+        if (timerInterval) clearInterval(timerInterval);
+        if (!gameActive) return;
+        timerInterval = setInterval(() => {
+            if (gameActive && !gameWon) {
+                seconds++;
+                updateTimer();
+            }
+        }, 1000);
+    }
+    
+    function stopTimer() {
+        if (timerInterval) {
+            clearInterval(timerInterval);
+            timerInterval = null;
+        }
+    }
+    
+    function resetTimer() {
+        stopTimer();
+        seconds = 0;
+        updateTimer();
+        if (gameActive && !gameWon) startTimer();
+    }
+    
+    // Game Over - LOSS
+    function gameLoss() {
+        gameActive = false;
+        gameWon = false;
+        stopTimer();
+        gameOverMsgEl.style.display = "block";
+        gameOverMsgEl.innerHTML = "💀 GAME OVER! You made 3 mistakes! 💀<br>Press NEW GAME to try again";
+        messageEl.textContent = "💀 YOU LOST! Start a new game 💀";
+        
+        document.querySelectorAll("#numpad button").forEach(btn => {
+            btn.disabled = true;
+            btn.classList.add("disabled");
+        });
+        
+        renderBoard();
+    }
+    
+    // Game Win
+    function gameWin() {
+        gameActive = false;
+        gameWon = true;
+        stopTimer();
+        gameOverMsgEl.style.display = "block";
+        gameOverMsgEl.innerHTML = "🎉 CONGRATULATIONS! YOU WON! 🎉";
+        messageEl.textContent = "🎉 PERFECT! YOU COMPLETED THE PUZZLE! 🎉";
+        renderBoard();
+    }
+    
+    // Check win
+    function checkWin() {
+        if (!gameActive) return false;
+        
+        for (let r = 0; r < 9; r++) {
+            for (let c = 0; c < 9; c++) {
+                if (board[r][c] !== solution[r][c]) return false;
+            }
+        }
+        gameWin();
+        return true;
+    }
+    
+    // Check if placement is valid (for puzzle generation)
+    function isValid(boardArr, row, col, num) {
+        for (let i = 0; i < 9; i++) {
+            if (boardArr[row][i] === num) return false;
+            if (boardArr[i][col] === num) return false;
+        }
+        let boxRow = Math.floor(row / 3) * 3;
+        let boxCol = Math.floor(col / 3) * 3;
+        for (let i = 0; i < 3; i++) {
+            for (let j = 0; j < 3; j++) {
+                if (boardArr[boxRow + i][boxCol + j] === num) return false;
+            }
+        }
+        return true;
+    }
+    
+    // Solve using backtracking
+    function solve(boardArr) {
+        for (let row = 0; row < 9; row++) {
+            for (let col = 0; col < 9; col++) {
+                if (boardArr[row][col] === 0) {
+                    for (let num = 1; num <= 9; num++) {
+                        if (isValid(boardArr, row, col, num)) {
+                            boardArr[row][col] = num;
+                            if (solve(boardArr)) return true;
+                            boardArr[row][col] = 0;
+                        }
+                    }
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+    
+    // Generate random solved board
+    function generateSolvedBoard() {
+        let empty = Array(9).fill().map(() => Array(9).fill(0));
+        
+        for (let box = 0; box < 9; box += 3) {
+            let nums = [1,2,3,4,5,6,7,8,9];
+            for (let i = 0; i < 3; i++) {
+                for (let j = 0; j < 3; j++) {
+                    let idx = Math.floor(Math.random() * nums.length);
+                    empty[box + i][box + j] = nums[idx];
+                    nums.splice(idx, 1);
+                }
+            }
+        }
+        solve(empty);
+        return empty;
+    }
+    
+    // Create puzzle by removing cells
+    function createPuzzle(fullSolution, diff) {
+        let puzzle = fullSolution.map(row => [...row]);
+        let removeCount = diff === "easy" ? 45 : (diff === "medium" ? 55 : 65);
+        let removed = 0;
+        while (removed < removeCount) {
+            let row = Math.floor(Math.random() * 9);
+            let col = Math.floor(Math.random() * 9);
+            if (puzzle[row][col] !== 0) {
+                puzzle[row][col] = 0;
+                removed++;
+            }
+        }
+        return puzzle;
+    }
+    
+    // Add mistake
+    function addMistake() {
+        mistakeCount++;
+        mistakeCountEl.textContent = mistakeCount;
+        
+        if (mistakeCount >= 3) {
+            gameLoss();
+        } else {
+            messageEl.textContent = `❌ Wrong number! ${mistakeCount}/3 mistakes left`;
+        }
+    }
+    
+    // Set a number in the selected cell
+    function setNumber(num) {
+        if (!gameActive) {
+            messageEl.textContent = "Game is over! Press NEW GAME";
+            return;
+        }
+        
+        if (selectedRow === -1 || selectedCol === -1) {
+            messageEl.textContent = "⚠️ First tap on a cell!";
+            return;
+        }
+        
+        if (given[selectedRow][selectedCol]) {
+            messageEl.textContent = "⚠️ Can't change fixed number!";
+            return;
+        }
+        
+        // If same number is already there, clear it
+        if (board[selectedRow][selectedCol] === num && num !== 0) {
+            board[selectedRow][selectedCol] = 0;
+            wrongMoves[selectedRow][selectedCol] = false;
+            renderBoard();
+            messageEl.textContent = "Number cleared";
+            return;
+        }
+        
+        // Check if the move is correct
+        if (num !== 0 && num !== solution[selectedRow][selectedCol]) {
+            // Wrong move - store the wrong number and mark it
+            board[selectedRow][selectedCol] = num;
+            wrongMoves[selectedRow][selectedCol] = true;
+            renderBoard();
+            addMistake();
+            return;
+        }
+        
+        // Correct move
+        board[selectedRow][selectedCol] = num;
+        wrongMoves[selectedRow][selectedCol] = false;
+        
+        if (num === 0) {
+            messageEl.textContent = "✓ Number cleared";
+        } else {
+            messageEl.textContent = "✓ Correct!";
+        }
+        
+        renderBoard();
+        
+        if (gameActive) {
+            checkWin();
+        }
+    }
+    
+    // Render the board
+    function renderBoard() {
+        boardEl.innerHTML = "";
+        for (let i = 0; i < 9; i++) {
+            for (let j = 0; j < 9; j++) {
+                let cell = document.createElement("div");
+                cell.className = "cell";
+                cell.setAttribute("data-row", i);
+                cell.setAttribute("data-col", j);
+                
+                if (given[i][j]) {
+                    cell.classList.add("given");
+                }
+                
+                if (selectedRow === i && selectedCol === j && gameActive && !gameWon) {
+                    cell.classList.add("selected");
+                }
+                
+                // Show wrong numbers in RED
+                if (wrongMoves[i][j] && board[i][j] !== 0 && board[i][j] !== solution[i][j]) {
+                    cell.classList.add("wrong");
+                }
+                
+                if (!gameActive || gameWon) {
+                    cell.style.opacity = "0.7";
+                    cell.style.cursor = "default";
+                }
+                
+                cell.textContent = board[i][j] === 0 ? "" : board[i][j];
+                
+                cell.onclick = (function(row, col) {
+                    return function() {
+                        if (!gameActive || gameWon) {
+                            messageEl.textContent = gameWon ? "You already won! Start a new game" : "Game over! Press NEW GAME";
+                            return;
+                        }
+                        if (given[row][col]) {
+                            messageEl.textContent = "This is a fixed clue";
+                            return;
+                        }
+                        selectedRow = row;
+                        selectedCol = col;
+                        renderBoard();
+                        messageEl.textContent = `Selected cell (${row+1}, ${col+1})`;
+                    };
+                })(i, j);
+                
+                boardEl.appendChild(cell);
+            }
+        }
+    }
+    
+    // Start a new game
+    function newGame(diff = difficulty) {
+        gameActive = true;
+        gameWon = false;
+        mistakeCount = 0;
+        mistakeCountEl.textContent = "0";
+        gameOverMsgEl.style.display = "none";
+        
+        // Reset wrong moves tracking
+        wrongMoves = Array(9).fill().map(() => Array(9).fill(false));
+        
+        document.querySelectorAll("#numpad button").forEach(btn => {
+            btn.disabled = false;
+            btn.classList.remove("disabled");
+        });
+        
+        difficulty = diff;
+        
+        let fullSolution = generateSolvedBoard();
+        for (let i = 0; i < 9; i++) {
+            solution[i] = [...fullSolution[i]];
+        }
+        
+        let puzzle = createPuzzle(fullSolution, difficulty);
+        for (let i = 0; i < 9; i++) {
+            board[i] = [...puzzle[i]];
+            for (let j = 0; j < 9; j++) {
+                given[i][j] = puzzle[i][j] !== 0;
+            }
+        }
+        
+        selectedRow = -1;
+        selectedCol = -1;
+        resetTimer();
+        renderBoard();
+        messageEl.textContent = `New ${difficulty.toUpperCase()} game! 3 mistakes max. Wrong numbers show in RED.`;
+    }
+    
+    // Reset current game
+    function resetGame() {
+        if (!gameActive && (mistakeCount >= 3 || gameWon)) {
+            newGame(difficulty);
+            return;
+        }
+        
+        for (let i = 0; i < 9; i++) {
+            for (let j = 0; j < 9; j++) {
+                if (!given[i][j]) {
+                    board[i][j] = 0;
+                    wrongMoves[i][j] = false;
+                }
+            }
+        }
+        selectedRow = -1;
+        selectedCol = -1;
+        renderBoard();
+        messageEl.textContent = "Game reset! Wrong numbers cleared.";
+    }
+    
+    // Create number pad buttons
+    function createNumpad() {
+        let numpad = document.getElementById("numpad");
+        numpad.innerHTML = "";
+        
+        for (let i = 1; i <= 9; i++) {
+            let btn = document.createElement("button");
+            btn.textContent = i;
+            btn.onclick = (function(num) {
+                return function() {
+                    setNumber(num);
+                };
+            })(i);
+            numpad.appendChild(btn);
+        }
+        
+        let eraseBtn = document.createElement("button");
+        eraseBtn.textContent = "⌫";
+        eraseBtn.onclick = function() {
+            setNumber(0);
+        };
+        numpad.appendChild(eraseBtn);
+    }
+    
+    // Setup difficulty buttons
+    function setupDifficulty() {
+        document.querySelectorAll("[data-diff]").forEach(btn => {
+            btn.onclick = function() {
+                document.querySelectorAll("[data-diff]").forEach(b => b.classList.remove("active"));
+                this.classList.add("active");
+                newGame(this.getAttribute("data-diff"));
+            };
+        });
+    }
+    
+    // Initialize
+    function init() {
+        createNumpad();
+        setupDifficulty();
+        
+        document.getElementById("newGame").onclick = () => newGame(difficulty);
+        document.getElementById("reset").onclick = () => resetGame();
+        
+        newGame("medium");
+    }
+    
+    init();
+</script>
+</body>
+</html>
